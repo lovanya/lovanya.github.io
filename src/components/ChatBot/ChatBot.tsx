@@ -108,6 +108,18 @@ function normalizeSlug(s: string): string {
 }
 
 /**
+ * 气泡是纯文本渲染（whiteSpace: pre-wrap），模型偶尔仍会吐 Markdown。
+ * 这里把 [标题](链接) 压成标题、去掉 ** 和行首 #，避免用户看到原始符号。
+ */
+function toPlainText(s: string): string {
+  return s
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .trim();
+}
+
+/**
  * 把 AI 返回的 slug 列表解析成真实文章。
  * 模型有时只给出标题前缀 / 不完整标识，所以按「精确 → 前缀 → 标题」逐级兜底，
  * 而不是只做全等匹配（否则会误判为没找到，退化成“最新 5 篇”）。
@@ -413,7 +425,7 @@ export default function ChatBot({ posts }: { posts?: PostCatalog }) {
       case 'overview': {
         const browseUrl = lang === 'zh' ? '/blog' : '/en/blog';
         const overviewText = decision.answer || (lang === 'zh' ? '这个博客主要分享前端架构与 AI 工程实践。' : 'This blog focuses on frontend architecture and AI engineering.');
-        addBotMsg(overviewText, [
+        addBotMsg(toPlainText(overviewText), [
           { label: lang === 'zh' ? '浏览全部文章' : 'Browse all posts', url: browseUrl },
         ]);
         break;
@@ -436,7 +448,7 @@ export default function ChatBot({ posts }: { posts?: PostCatalog }) {
       }
       case 'answer':
       default: {
-        const answerText = decision.answer || (lang === 'zh' ? '抱歉，我不确定如何处理。' : 'Sorry, I\'m not sure how to help.');
+        const answerText = toPlainText(decision.answer || (lang === 'zh' ? '抱歉，我不确定如何处理。' : 'Sorry, I\'m not sure how to help.'));
         const uncertaintyZh = ['不确定', '不太清楚', '抱歉', '无法', '不知道', '建议', '没有相关', '没有找到'];
         const uncertaintyEn = ['sorry', 'not sure', 'don\'t know', 'unable', 'unfortunately', 'no relevant', 'no matching'];
         const list = lang === 'zh' ? uncertaintyZh : uncertaintyEn;
