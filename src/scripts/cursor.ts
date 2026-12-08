@@ -93,16 +93,55 @@ interface LaunchSequence {
 
 let initialized = false;
 
+/**
+ * Minimum viewport width for the custom cursor trail.
+ * Single source of truth: `--cursor-trail-min-width` in src/styles/global.css.
+ * The native cursor is hidden via the `.cursor-trail-active` class that this
+ * script adds to <html> — NOT via a media query — so the two can never drift
+ * apart and strand users without a visible pointer.
+ */
+function getTrailMinWidth(): number {
+  try {
+    const raw = getComputedStyle(document.documentElement)
+      .getPropertyValue('--cursor-trail-min-width')
+      .trim();
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n > 0 ? n : 1024;
+  } catch (e) {
+    return 1024;
+  }
+}
+
+/** Toggle the class that hides the native cursor */
+function setTrailActive(active: boolean) {
+  try {
+    document.documentElement.classList.toggle('cursor-trail-active', active);
+  } catch (e) { /* ignore */ }
+}
+
 export function initCursorTrail() {
   if (typeof window === 'undefined') return;
-  if (window.innerWidth < 1024) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (initialized) return;
-  if (document.getElementById('__cold_tech_cursor_canvas__')) {
-    initialized = true;
+
+  const minWidth = getTrailMinWidth();
+  const wide = window.innerWidth >= minWidth;
+
+  // Already initialised — just keep class + visibility in sync
+  if (initialized) {
+    setTrailActive(wide);
+    const existing = document.getElementById('__cold_tech_cursor_canvas__');
+    if (existing) existing.style.display = wide ? '' : 'none';
     return;
   }
+
+  // Narrow viewport: no trail, native cursor stays visible
+  if (!wide) {
+    setTrailActive(false);
+    return;
+  }
+
   initialized = true;
+  setTrailActive(true);
 
   const canvas = document.createElement('canvas');
   canvas.id = '__cold_tech_cursor_canvas__';
@@ -120,6 +159,13 @@ export function initCursorTrail() {
   const H = () => window.innerHeight;
 
   function resize() {
+    // Below the threshold the native cursor is visible again (class removed),
+    // so the trail must be hidden to avoid two pointers on screen.
+    if (window.innerWidth < minWidth) {
+      canvas.style.display = 'none';
+      return;
+    }
+    canvas.style.display = '';
     canvas.width = W() * dpr;
     canvas.height = H() * dpr;
     canvas.style.width = W() + 'px';
@@ -1328,6 +1374,12 @@ export function initCursorTrail() {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
+      // Below threshold: canvas is hidden (native cursor is visible) — skip all work
+      if (canvas.style.display === 'none') {
+        raf = requestAnimationFrame(animate);
+        return;
+      }
+
       ctx!.clearRect(0, 0, W(), H());
 
       // Smooth cursor follow
@@ -1426,3 +1478,16 @@ export function initCursorTrail() {
 }
 
 initCursorTrail();
+
+// Re-init when the viewport crosses the trail threshold.
+// Without this, loading on a narrow screen then widening would hide the native
+// cursor (class added by CSS) without ever creating the trail canvas.
+if (typeof window !== 'undefined') {
+  let wasWide = window.innerWidth >= getTrailMinWidth();
+  window.addEventListener('resize', () => {
+    const isWide = window.innerWidth >= getTrailMinWidth();
+    if (isWide === wasWide) return;
+    wasWide = isWide;
+    initCursorTrail();
+  });
+}

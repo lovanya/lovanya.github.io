@@ -47,11 +47,13 @@ Consult these guides before working on related tasks:
    - `# 林健(紫牙)的技术博客` H1 标题
    - 简短 blockquote 描述站点（中英双语）
    - `## 站点入口`：首页/关于/博客列表/RSS
-   - `## LLM 工程专题（核心系列）`：14 篇 AI 工程文章
+   - `## LLM 工程专题（核心系列）`：15 篇 AI 工程文章
+   - `## 前端架构修仙路（核心系列）`：30 篇前端架构系列（5 大境界）
    - `## AI × 前端`：跨领域文章
    - `## 前端工程与开发者工具`：旧文（Oh My Zsh / Git / Starship）
    - `## Optional`：次要链接（RSS、GitHub）
    - 格式：`- [标题](URL): 描述 (YYYY-MM-DD)`，每篇只列中文版（顶部说明英文版通过 `/en/` 前缀访问）
+   - **数量必须与实际一致**：新增文章后同步更新本节的数量说明，并跑 `node scripts/check-llms-sync.mjs` 校验
 
 ## Update Convention
 
@@ -60,10 +62,11 @@ Consult these guides before working on related tasks:
 1. **博客发布流程**：
    - 在 `src/content/blog/` 下创建 `.mdx` 文件（中文）
    - 在 `src/content/blog/en/` 下创建对应英文版
-   - Frontmatter 格式：title, date, description, tags, heroImage (可选)
+   - Frontmatter 格式：title, pubDate, description, tags, heroImage (可选)
+     - ⚠️ 字段名是 `pubDate` 不是 `date`（见 `src/content.config.ts`），写错会导致 content collection 校验失败
    - 发布前确认 `astro build` 通过
    - **更新 `public/llms.txt`**：新增文章必须在对应分类下追加一行（`- [中文标题](https://lovanya.github.io/blog/slug): 描述 (YYYY-MM-DD)`），并把 `pubDate` 一并填上；如果是替换/删除文章，把对应行移除。LLM 索引漏更会导致外部 AI 读不到新内容。
-   - **浏览次数集成检查（强制）**：每篇博客（zh + en）必须通过 `<ViewCount />` 组件渲染浏览次数，且部署后实测生效。检查清单：① 模板 `src/pages/blog/[...slug].astro` 与 `src/pages/en/blog/[...slug].astro` 已 `<ViewCount />`（不要重复实现，直接复用 `src/components/Blog/ViewCount.astro`）；② Frontmatter 的 `description` 不得含未转义的 `:`（会破坏 YAML 解析）；③ 部署后必须用 Playwright/浏览器实测 `[data-view-count]` 元素存在且数字被 GoatCounter 回填（非恒为 0）。漏做此项 → 打回。`<ViewCount />` 的底层脚本在 `BaseLayout.astro`，靠 `window.goatcounter.get_data()['p']` + `counter{PATH}.json` 回填，改模板时不要动这块逻辑。
+   - **浏览次数集成检查（强制）**：每篇博客（zh + en）必须通过 `<ViewCount />` 组件渲染浏览次数，且部署后实测生效。检查清单：① 模板 `src/pages/blog/[...slug].astro` 与 `src/pages/en/blog/[...slug].astro` 已 `<ViewCount />`（不要重复实现，直接复用 `src/components/Blog/ViewCount.astro`）；② Frontmatter 的 `description` 不得含未转义的 `:`（会破坏 YAML 解析）；③ 部署后必须用 Playwright/浏览器实测 `.view-count` / `.user-count` 元素存在且数字被 GoatCounter 回填（非恒为 0）。漏做此项 → 打回。`<ViewCount />` 的底层脚本在 `BaseLayout.astro`，靠 `window.goatcounter.get_data()['p']` + `counter{PATH}.json` 回填，改模板时不要动这块逻辑。
 
 2. **组件修改**：
    - 修改 React 组件（.tsx）后确认 `client:load` 指令正确
@@ -290,8 +293,8 @@ Consult these guides before working on related tasks:
 
 | 分值 | 标准 |
 |------|------|
-| 10.0 | `astro build` 通过；0 个 TypeScript 错误；0 个死链接；meta 标签完整；所有图片正常加载；每篇博客 zh+en 均含 `[data-view-count]` 且部署后实测被 GoatCounter 回填（非恒为 0） |
-| 9.5 | 构建通过；无 TS error；meta 标签基本完整；但某篇博客漏接 `<ViewCount />` 或部署后实测 `[data-view-count]` 恒为 0（浏览次数未生效） |
+| 10.0 | `astro build` 通过；0 个 TypeScript 错误；0 个死链接；meta 标签完整；所有图片正常加载；每篇博客 zh+en 均含 `.view-count` / `.user-count` 且部署后实测被 GoatCounter 回填（非恒为 0） |
+| 9.5 | 构建通过；无 TS error；meta 标签基本完整；但某篇博客漏接 `<ViewCount />` 或部署后实测 `.view-count` 恒为 0（浏览次数未生效） |
 | 9.9 | 以上但有 1 个无伤大雅的 TS 类型警告（非 error） |
 | 9.8 | 以上但有 1 个 meta 标签缺失（如缺少 og:image） |
 | 9.7 | 构建通过；无 TS error；但有 1 个外部链接返回 301 |

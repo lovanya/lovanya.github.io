@@ -1,21 +1,21 @@
 ---
-// import counts from '../../data/view-counts.json';
-
+/**
+ * 浏览次数 / 访客数组件
+ *
+ * 数字不在构建期渲染 —— 由 BaseLayout.astro 里的 GoatCounter 回填脚本在运行时写入：
+ *   window.goatcounter.get_data()['p'] → counter{PATH}.json → .view-count / .user-count
+ * 因此这里只输出占位骨架（0），选择器必须保持 .view-count / .user-count 不变。
+ */
 interface Props {
-  slug: string
-  lang?: 'zh' | 'en'
-  class?: string
+  lang?: 'zh' | 'en';
+  class?: string;
 }
 
-// const className = (Astro.props as Props).class ?? ''
-// const entry = counts[slug as keyof typeof counts];
-// const count = entry ? entry[lang] : '0';
+const { lang = 'zh', class: className = '' } = Astro.props;
+const isZh = lang === 'zh';
 ---
 
-<span
-  class={`inline-flex items-center opacity-70 ${(Astro.props as Props).class ?? ''}`}
-  style="gap: var(--space-1);"
->
+<span class={`inline-flex items-center opacity-70 ${className}`} style="gap: var(--space-1);">
   <!-- 浏览次数 -->
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -33,12 +33,11 @@ interface Props {
     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
     <circle cx="12" cy="12" r="3"></circle>
   </svg>
-  <span class="view-count" style="color: var(--color-accent); font-variant-numeric: tabular-nums;"
-    >0</span
-  >
+  <span class="view-count" style="color: var(--color-accent); font-variant-numeric: tabular-nums;">0</span>
+
   <span style="margin: 0 2px;"></span>
-  
-  <!-- 浏览人数 -->
+
+  <!-- 访客数 -->
   <svg
     xmlns="http://www.w3.org/2000/svg"
     width="14"
@@ -55,7 +54,6 @@ interface Props {
     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
     <circle cx="12" cy="7" r="4"/>
   </svg>
-  <span class="user-count" style="color: var(--color-accent); font-variant-numeric: tabular-nums;"
-    >0</span
-  >
+  <span class="user-count" style="color: var(--color-accent); font-variant-numeric: tabular-nums;">0</span>
+  <span class="sr-only">{isZh ? '次浏览' : 'views'}</span>
 </span>

@@ -1,34 +1,67 @@
 #!/usr/bin/env node
-// Ping IndexNow with every URL from dist/sitemap-0.xml after each build.
+// Ping IndexNow with every URL from the built sitemap.
 // Covers Bing / Yandex / Naver / Seznam / DuckDuckGo in one shot.
 // Docs: https://www.indexnow.org/
+//
+// Runs in CI AFTER the Pages deploy (see .github/workflows/deploy.yml), so the
+// URLs we notify about are already live. Locally it can be run with
+// `npm run indexnow` after `npm run build`.
 
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
-const DIST = join(ROOT, 'dist');
-const SITEMAP = join(DIST, 'sitemap-0.xml');
 
 // Find the key file in public/ (Bing naming: {key}.txt)
-import { readdirSync } from 'fs';
 const publicDir = join(ROOT, 'public');
-const keyFile = readdirSync(publicDir).find(f => /^[a-f0-9]{32}\.txt$/.test(f));
+if (!existsSync(publicDir)) {
+  console.log('[indexnow] public/ not found, skipping');
+  process.exit(0);
+}
+const keyFile = readdirSync(publicDir).find((f) => /^[a-f0-9]{32}\.txt$/.test(f));
 if (!keyFile) {
   console.log('[indexnow] no key file in public/, skipping');
   process.exit(0);
 }
 const KEY = readFileSync(join(publicDir, keyFile), 'utf-8').trim();
 
-if (!existsSync(DIST) || !existsSync(SITEMAP)) {
-  console.log('[indexnow] dist/ or sitemap-0.xml not found, skipping');
+/** Recursively look for sitemap-*.xml (works for dist/ or a downloaded artifact) */
+function findSitemap(dir, depth = 0) {
+  if (depth > 3 || !existsSync(dir)) return null;
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  for (const e of entries) {
+    const p = join(dir, e);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      const hit = findSitemap(p, depth + 1);
+      if (hit) return hit;
+    } else if (/^sitemap-?\d*\.xml$/.test(e)) {
+      return p;
+    }
+  }
+  return null;
+}
+
+const SITEMAP = findSitemap(join(ROOT, 'dist')) || findSitemap(ROOT);
+if (!SITEMAP) {
+  console.log('[indexnow] no sitemap-*.xml found, skipping');
   process.exit(0);
 }
 
 const sitemap = readFileSync(SITEMAP, 'utf-8');
-const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
 if (urls.length === 0) {
   console.log('[indexnow] no URLs in sitemap, skipping');

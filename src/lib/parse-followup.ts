@@ -1,18 +1,82 @@
 /**
  * 追问问题解析器
- * 把 AI 输出里"延伸追问"段的每个问题提取出来
+ * 把 AI 输出里"延伸追问"段的每个问题提取出来，并注入可点击按钮
  *
- * 支持格式：
- * - **问题 1**: text / 问题1: text
- * - **追问 1**: text / 追问1: text
+ * 支持格式（按 GLM-4-Flash 实际输出归纳）：
+ * - **问题 1**: text / 问题 1: text
+ * - **追问 1**: text / 追问 1: text
  * - **面试官可能会问**: text / 面试官可能会问：text
- * - 1. text / - text / * text
- * - 裸问题：**如何...?**
+ * - 列表项：1. text / - text / * text
+ * - 裸问题行：text？/ text?
+ * - 问题 + 提示同一行：text？思路提示：答案
+ * - 问题 + 提示分两行：text？\n思路提示：答案
+ * - 整行加粗：**text？**
  */
 
 export interface FollowupQuestion {
   question: string;
   hint?: string;
+}
+
+/** 行首「思路提示 / 提示 / 参考 / 补充 / 备注 / 说明」标签 */
+const HINT_LABEL =
+  /^(?:思路提示|思路|提示|参考|补充|备注|说明)\s*[:：]\s*/;
+
+/** 行首「问题 / 追问 / 面试官可能会问 / 题」标签（允许 **问题 1**: 或 **问题 1** 两种闭合方式） */
+const QUESTION_LABEL =
+  /^(\*\*)?\s*(?:问题|追问|面试官(?:可能会问)?|题)\s*\d*\s*(\*\*)?\s*[:：]\s*/;
+
+/** 列表项前缀（- / * / 1.） */
+const LIST_PREFIX = /^(\s*(?:[-*]\s+|\d+\.\s+))/;
+
+interface ParsedLine {
+  question: string;
+  hint?: string;
+  indent: string;
+}
+
+/**
+ * 解析单行 → 问题 + 可选提示
+ * 返回 null 表示该行不是问题（提示行、空行、代码行等）
+ */
+function parseQuestionLine(rawLine: string): ParsedLine | null {
+  const prefixMatch = rawLine.match(LIST_PREFIX);
+  const indent = prefixMatch ? prefixMatch[1] : '';
+  let body = rawLine.slice(indent.length).trim();
+
+  if (!body) return null;
+  // 已经是注入过的按钮
+  if (body.includes('<button')) return null;
+
+  // 剥掉行首标签：**问题 1**: / 追问 2: / 面试官可能会问：
+  body = body.replace(QUESTION_LABEL, '');
+  // 剥掉加粗标记（整行加粗 **text？** → text？）
+  body = body.replace(/\*\*/g, '').trim();
+  if (!body) return null;
+
+  // 纯提示行 → 不是问题
+  if (HINT_LABEL.test(body)) return null;
+
+  // 找问号：问号之前是问题本体
+  const zhIdx = body.indexOf('？');
+  const enIdx = body.indexOf('?');
+  const qIdx = zhIdx >= 0 ? zhIdx : enIdx;
+  if (qIdx < 0) return null;
+
+  const question = body.slice(0, qIdx + 1).trim();
+  if (question.length < 4 || question.length > 200) return null;
+
+  // 问号之后：可能是「思路提示：xxx」，也可能直接是提示文本
+  const rest = body.slice(qIdx + 1).trim();
+  let hint: string | undefined;
+  const hintMatch = rest.match(HINT_LABEL);
+  if (hintMatch) {
+    hint = rest.slice(hintMatch[0].length).trim();
+  } else if (rest) {
+    hint = rest.replace(/^[。.，,、；;]\s*/, '').trim() || undefined;
+  }
+
+  return { question, hint, indent };
 }
 
 /**
@@ -32,54 +96,35 @@ export function extractFollowups(text: string): FollowupQuestion[] {
  * 从给定文本里提取所有问题（行级匹配）
  */
 function extractFromText(text: string): FollowupQuestion[] {
-  const lines = text.split('\n');
   const out: FollowupQuestion[] = [];
-  let current: FollowupQuestion | null = null;
+  let pendingHint: string | undefined;
 
-  for (const raw of lines) {
+  for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
 
-    // 思路提示 / 提示 / 参考 / 补充 → hint
-    const hintMatch = line.match(/^[*\s]*(\*\*)?(?:思路|提示|参考|补充|备注|说明)[：:]\s*(.+?)\*?$/);
-    if (hintMatch) {
-      if (current) {
-        current.hint = hintMatch[2];
-        out.push(current);
-        current = null;
-      }
+    const parsed = parseQuestionLine(raw);
+    if (parsed) {
+      out.push({ question: parsed.question, hint: parsed.hint });
+      pendingHint = undefined;
       continue;
     }
 
-    // 问题/追问/面试官 N: question
-    const labeledQ = line.match(/^[*\s]*(\*\*)?(?:问题|追问|面试官(?:可能会问)?|题)\s*\d*\s*[:：]\s*(.+?)(\*\*)?$/);
-    if (labeledQ) {
-      if (current) out.push(current);
-      current = { question: labeledQ[2].trim() };
+    // 单独的提示行 → 挂到上一个问题上
+    const hintOnly = line.replace(/\*\*/g, '').trim().match(HINT_LABEL);
+    if (hintOnly && out.length > 0 && !out[out.length - 1].hint) {
+      out[out.length - 1].hint = line
+        .replace(/\*\*/g, '')
+        .trim()
+        .slice(hintOnly[0].length)
+        .trim();
+      pendingHint = undefined;
       continue;
     }
-
-    // 列表项 + 问题（以 ？/? 结尾）
-    const listQ = line.match(/^[*\s-]*(\*\*)?(.+?[？?])\*?$/);
-    if (listQ) {
-      const candidate = listQ[2].trim();
-      if (candidate.endsWith('？') || candidate.endsWith('?')) {
-        if (current) out.push(current);
-        current = { question: candidate };
-        continue;
-      }
-    }
-
-    // 纯问题行（去 ** 后以 ？/? 结尾）
-    const plain = line.replace(/\*\*/g, '').trim();
-    if ((plain.endsWith('？') || plain.endsWith('?')) && plain.length <= 200) {
-      if (current) out.push(current);
-      current = { question: plain };
-      continue;
-    }
+    pendingHint = undefined;
   }
 
-  if (current) out.push(current);
+  void pendingHint;
   return out;
 }
 
@@ -94,47 +139,57 @@ export function injectFollowupButtons(text: string): string {
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
   const transformSection = (section: string): string => {
-    let r = section;
+    const lines = section.split('\n');
+    const out: string[] = [];
+    // 记录最近一行是否为「已注入按钮」，以便把下一行的提示挂上去
+    let lastWasButton = false;
 
-    // 1) **问题 1** / **追问 2**：text（keyword 两侧 **）
-    r = r.replace(
-      /(\*\*)(?:问题|追问|面试官(?:可能会问)?|题)\s*(\d+)?(\*\*)\s*[:：]\s*(.+?)(?=\s*\*\*|\s*$)/gm,
-      (_f, b1, _n, b2, q) => `${b1}${b2}<button type="button" class="ai-followup-btn" data-fuq-q="${escape(q.trim())}"><strong>${escape(q.trim())}</strong></button>`
-    );
+    for (const raw of lines) {
+      const trimmed = raw.trim();
 
-    // 2) **面试官可能会问：text？**（整行包在 ** 里）
-    r = r.replace(
-      /^\s*\*\*\s*(?:面试官(?:可能会问)?|问题|追问|题)\s*[:：]\s*(.+?[？?])\s*\*\*\s*$/gm,
-      (_f, q) => `<button type="button" class="ai-followup-btn" data-fuq-q="${escape(q.trim())}"><strong>${escape(q.trim())}</strong></button>`
-    );
-
-    // 3) 带前缀的列表项：- 问题 N：如何处理？ / 1. 追问：怎么优化？
-    //    剥掉前缀标签，只保留问题正文作为 button 文本
-    r = r.replace(
-      /^(\s*(?:[-*]\s+|\d+\.\s+))(?:问题|追问|面试官(?:可能会问)?|题)\s*\d*\s*[:：]\s*(.+?[？?])\s*$/gm,
-      (_line, indent, q) => {
-        const safe = escape(q.trim());
-        return `${indent}<button type="button" class="ai-followup-btn" data-fuq-q="${safe}"><strong>${safe}</strong></button>`;
+      // 空行
+      if (!trimmed) {
+        out.push(raw);
+        lastWasButton = false;
+        continue;
       }
-    );
 
-    // 4) 列表项/裸问题行（必须以 ？或？结尾）
-    r = r.replace(
-      /^(\s*(?:[-*]\s+|\d+\.\s+))(.+?[？?])\s*$/gm,
-      (_line, indent, question) => {
-        const cleaned = question.trim();
-        if (!/[？?]/.test(cleaned)) return _line;
-        // 跳过带标签的（已被前面规则处理过）
-        if (/^(思路|提示|参考|补充|备注|说明|面试官(?:可能会问)?|题|问题|追问)\s*[:：]/.test(cleaned)) {
-          return _line;
+      // 纯提示行 → 挂到上一个按钮后面
+      const hintOnly = trimmed.replace(/\*\*/g, '').trim().match(HINT_LABEL);
+      if (hintOnly) {
+        const hintText = trimmed
+          .replace(/\*\*/g, '')
+          .trim()
+          .slice(hintOnly[0].length)
+          .trim();
+        if (lastWasButton && hintText) {
+          const idx = out.length - 1;
+          out[idx] =
+            out[idx] +
+            ` <span class="ai-followup-hint">${escape(hintText)}</span>`;
         }
-        // 跳过包含 HTML 标签的（已经是按钮）
-        if (/<button/.test(cleaned)) return _line;
-        return `${indent}<button type="button" class="ai-followup-btn" data-fuq-q="${escape(cleaned)}"><strong>${escape(cleaned)}</strong></button>`;
+        out.push('');
+        continue;
       }
-    );
 
-    return r;
+      const parsed = parseQuestionLine(raw);
+      if (!parsed) {
+        out.push(raw);
+        lastWasButton = false;
+        continue;
+      }
+
+      const safe = escape(parsed.question);
+      const hintHtml = parsed.hint
+        ? ` <span class="ai-followup-hint">${escape(parsed.hint)}</span>`
+        : '';
+      out.push(
+        `${parsed.indent}<button type="button" class="ai-followup-btn" data-fuq-q="${safe}"><strong>${safe}</strong></button>${hintHtml}`
+      );
+      lastWasButton = true;
+    }
+
+    return out.join('\n');
   };
 
   // 定位"延伸追问"或"进一步追问"段

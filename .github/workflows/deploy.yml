@@ -30,13 +30,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Type check
+        run: npx astro check
+
       - name: Build Astro site
         env:
           PUBLIC_WORKER_URL: ${{ secrets.PUBLIC_WORKER_URL }}
           # PUBLIC_GEMINI_API_KEY is intentionally not set in production CI.
           # Production deploys must call Gemini only through the Worker proxy.
         run: npm run build
-      
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -52,3 +55,16 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # IndexNow pings run AFTER the site is live, so search engines are told
+      # about URLs that actually exist. (npm run build's postbuild hook would
+      # fire before deployment.)
+      - name: Download artifact (for sitemap)
+        if: success()
+        uses: actions/download-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Notify search engines (IndexNow)
+        if: success()
+        run: node scripts/ping-indexnow.mjs

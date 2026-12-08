@@ -5,53 +5,112 @@ import RadarChart from '../../components/Resume/RadarChart';
 import Timeline from '../../components/Resume/Timeline';
 import ProjectCard from '../../components/Resume/ProjectCard';
 import SkillTree from '../../components/Resume/SkillTree';
+import Breadcrumb from '../../components/Breadcrumb.astro';
 import Comments from '../../components/Comments.astro';
 import { skills, experience, projects, techStack } from '../../data/resume';
+import { getCollection } from 'astro:content';
 
 const title = 'Jian Lin Resume - Jian Lin (Ziya) Senior Frontend Architect | Micro-Frontend / Performance / AI';
 const description = "Jian Lin (also known as Ziya), 11 years of frontend architecture experience, B.S. in Computer Science from Central South University. View complete tech stack, projects, and work experience.";
+
+const sections = [
+  { id: 'competencies', title: 'Core Competencies' },
+  { id: 'experience', title: 'Work Experience' },
+  { id: 'projects', title: 'Key Projects' },
+  { id: 'techstack', title: 'Technical Stack' },
+  { id: 'writing', title: 'Technical Writing' },
+];
+
+const breadcrumbs = [
+  { label: 'About', href: '/en/about' },
+];
+
+// Featured posts: 4 most recent English posts
+const allPosts = (await getCollection('blog'))
+  .filter(p => p.id.startsWith('en/'))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const featuredPosts = allPosts.slice(0, 4);
 ---
 
-<BaseLayout title={title} description={description} lang="en">
-  <!-- Hero Section (always visible) -->
+<BaseLayout
+  title={title}
+  description={description}
+  lang="en"
+  breadcrumbs={breadcrumbs}
+>
   <Hero lang="en" />
 
-  <!-- Next-section arrow button (right below Hero) -->
-  <button id="next-section-btn" class="next-section-btn" aria-label="Show next section">
-    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="12" y1="5" x2="12" y2="19"></line>
-      <polyline points="19 12 12 19 5 12"></polyline>
-    </svg>
-  </button>
+  <!-- Scroll-to-next arrow (fixed at bottom of viewport) -->
+  <div id="scroll-arrow" class="scroll-arrow-container">
+    <button id="scroll-next-btn" class="next-section-btn" data-sections={JSON.stringify(sections)} aria-label="Next section">
+      <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <polyline points="19 12 12 19 5 12"></polyline>
+      </svg>
+    </button>
+    <span id="scroll-arrow-label" class="scroll-arrow-label">Core Competencies</span>
+  </div>
 
   <div class="container" style="padding-top: var(--space-24); padding-bottom: var(--space-24);">
     <div class="flex flex-col" style="gap: var(--section-gap);">
-      <!-- Core Competencies -->
-      <section class="reveal step-section flex flex-col items-center w-full" data-step="0">
+      <section id="sec-competencies" class="reveal flex flex-col items-center w-full">
         <h2 class="section-title">Core Competencies</h2>
         <RadarChart client:load skills={skills} lang="en" />
       </section>
 
-      <!-- Work Experience Timeline -->
-      <section class="reveal step-section flex flex-col items-center w-full" data-step="1">
+      <section id="sec-experience" class="reveal flex flex-col items-center w-full">
         <h2 class="section-title">Work Experience</h2>
         <Timeline client:load experience={experience} lang="en" />
       </section>
 
-      <!-- Key Projects -->
-      <section class="reveal step-section flex flex-col items-center w-full" data-step="2">
+      <section id="sec-projects" class="reveal flex flex-col items-center w-full">
         <h2 class="section-title">Key Projects</h2>
         <ProjectCard client:load projects={projects} lang="en" />
       </section>
 
-      <!-- Technical Stack — Solar System -->
-      <section class="reveal step-section flex flex-col items-center w-full" data-step="3">
+      <section id="sec-techstack" class="reveal flex flex-col items-center w-full">
         <h2 class="section-title">Technical Stack</h2>
         <SkillTree client:load techStack={techStack} lang="en" />
       </section>
 
-      <!-- Comments (hidden until all sections shown) -->
-      <div id="comments-block" class="w-full step-comments" style="padding-top: var(--space-12); border-top: 1px solid var(--color-border);">
+      <section id="sec-writing" class="reveal flex flex-col items-center w-full">
+        <h2 class="section-title">Technical Writing</h2>
+        <p class="text-sm text-[var(--color-text-secondary)] font-mono opacity-70" style="margin-bottom: var(--space-4);">
+          Field notes on LLM engineering and frontend architecture by Jian Lin (Ziya)
+        </p>
+        <ul class="grid grid-cols-1 md:grid-cols-2 w-full" style="gap: var(--space-3);">
+          {featuredPosts.map((p) => (
+            <li>
+              <a
+                href={`/en/blog/${p.id.replace(/^en\//, '')}/`}
+                class="block card hover:border-[var(--color-accent)]/40 transition-colors"
+                style="padding: var(--space-4);"
+              >
+                <div class="flex items-center text-xs text-[var(--color-text-secondary)] font-mono" style="gap: var(--space-2); margin-bottom: var(--space-2);">
+                  <time datetime={p.data.pubDate.toISOString()}>
+                    {p.data.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                  </time>
+                </div>
+                <h3 class="text-base font-semibold text-[var(--color-text)]" style="line-height: 1.5;">
+                  {p.data.title}
+                </h3>
+                <p class="text-sm text-[var(--color-text-secondary)]" style="margin-top: var(--space-2); line-height: 1.6;">
+                  {p.data.description}
+                </p>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a
+          href="/en/blog"
+          class="btn btn-outline"
+          style="margin-top: var(--space-6);"
+        >
+          <span>View all {allPosts.length} articles →</span>
+        </a>
+      </section>
+
+      <div class="w-full" style="padding-top: var(--space-12); border-top: 1px solid var(--color-border);">
         <Comments lang="en" />
       </div>
     </div>
@@ -60,69 +119,111 @@ const description = "Jian Lin (also known as Ziya), 11 years of frontend archite
 
 <script>
   (function() {
-    const sections = document.querySelectorAll('.step-section');
-    const commentsBlock = document.getElementById('comments-block');
-    const btn = document.getElementById('next-section-btn');
-    if (!btn || sections.length === 0) return;
+    const sections = ['sec-competencies', 'sec-experience', 'sec-projects', 'sec-techstack', 'sec-writing'];
+    const labels = ['Core Competencies', 'Work Experience', 'Key Projects', 'Technical Stack', 'Technical Writing'];
+    const btn = document.getElementById('scroll-next-btn');
+    const label = document.getElementById('scroll-arrow-label');
+    const arrowContainer = document.getElementById('scroll-arrow');
+    if (!btn || !label || !arrowContainer) return;
 
-    let currentStep = -1;
+    let currentIdx = -1; // -1 = at Hero, 0 = competencies, etc.
 
-    function showNext() {
-      currentStep++;
-      if (currentStep < sections.length) {
-        const section = sections[currentStep];
-        section.classList.add('visible');
-        setTimeout(() => {
-          section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 100);
+    // Find which section is closest below Hero
+    function getClosestSectionIdx() {
+      const scrollY = window.scrollY + window.innerHeight * 0.5;
+      for (let i = 0; i < sections.length; i++) {
+        const el = document.getElementById(sections[i]);
+        if (el && el.offsetTop > scrollY) return i;
       }
-      if (currentStep >= sections.length - 1) {
-        if (commentsBlock) commentsBlock.classList.add('visible');
-        btn.style.display = 'none';
+      return sections.length - 1; // last section
+    }
+
+    function updateArrow() {
+      const heroH = document.querySelector('main')?.querySelector('.min-h-screen, [class*="min-h"]')?.getBoundingClientRect().height || window.innerHeight;
+      const isBelowHero = window.scrollY + window.innerHeight > heroH * 0.8;
+
+      if (!isBelowHero) {
+        // Still in Hero area — show arrow pointing to first section
+        arrowContainer.classList.add('visible');
+        label.textContent = labels[0];
+        currentIdx = -1;
+        return;
+      }
+
+      const nextIdx = getClosestSectionIdx();
+      if (nextIdx < sections.length) {
+        arrowContainer.classList.add('visible');
+        label.textContent = labels[nextIdx] || '';
+        currentIdx = nextIdx;
+      } else {
+        // At the end — hide arrow
+        arrowContainer.classList.remove('visible');
       }
     }
 
-    btn.addEventListener('click', showNext);
+    btn.addEventListener('click', () => {
+      const targetIdx = currentIdx < 0 ? 0 : currentIdx;
+      if (targetIdx < sections.length) {
+        const el = document.getElementById(sections[targetIdx]);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    window.addEventListener('scroll', updateArrow, { passive: true });
+    updateArrow();
   })();
 </script>
 
 <style>
-  .step-section {
-    display: none;
-  }
-  .step-section.visible {
+  .scroll-arrow-container {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
   }
-  .step-comments {
-    display: none;
+  .scroll-arrow-container.visible {
+    opacity: 1;
+    pointer-events: auto;
   }
-  .step-comments.visible {
-    display: block;
+  .scroll-arrow-label {
+    font-size: 0.65rem;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--color-accent);
+    opacity: 0.7;
+    letter-spacing: 0.05em;
   }
   .next-section-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
-    margin: var(--space-12) auto 0;
+    width: 44px;
+    height: 44px;
     border: 1px solid var(--color-accent);
     border-radius: 50%;
-    background: transparent;
+    background: rgba(var(--color-accent-rgb, 0, 229, 255), 0.08);
     color: var(--color-accent);
     cursor: pointer;
     transition: all 0.3s ease;
-    animation: bounce 2s infinite;
+    animation: arrow-bounce 2s ease-in-out infinite;
+    backdrop-filter: blur(8px);
   }
   .next-section-btn:hover {
     background: var(--color-accent);
     color: var(--color-bg);
-    box-shadow: 0 0 20px var(--color-accent-glow);
+    box-shadow: 0 0 20px rgba(var(--color-accent-rgb, 0, 229, 255), 0.3);
     transform: scale(1.1);
   }
-  @keyframes bounce {
+  @keyframes arrow-bounce {
     0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(8px); }
+    50% { transform: translateY(6px); }
   }
   section {
     scroll-margin-top: 5rem;

@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import PostCard from '../../../components/Blog/PostCard.astro';
+import Breadcrumb from '../../../components/Breadcrumb.astro';
 import { getCollection } from 'astro:content';
 
 const posts = (await getCollection('blog'))
@@ -9,6 +10,8 @@ const posts = (await getCollection('blog'))
 
 const title = "Jian Lin Blog - Jian Lin (Ziya) Frontend Architecture / Micro-Frontend / AI Engineering";
 const description = "Collection of technical blog posts by Jian Lin (also known as Ziya). Covering frontend architecture, micro-frontend, cross-platform development, performance optimization, React/Vue/Astro, TypeScript, LLM/RAG/Agent AI engineering.";
+
+const breadcrumbs = [{ label: 'Blog', href: '/en/blog' }];
 
 // All unique tags across all posts (for the filter bar).
 const allTags = Array.from(
@@ -22,9 +25,11 @@ const tagCounts = allTags.reduce<Record<string, number>>((acc, tag) => {
 }, {});
 ---
 
-<BaseLayout title={title} description={description} lang="en">
+<BaseLayout title={title} description={description} lang="en" breadcrumbs={breadcrumbs}>
   <div class="container" style="padding-top: var(--space-24); padding-bottom: var(--space-24);">
     <div class="flex flex-col items-center" style="gap: var(--title-gap);">
+      <Breadcrumb items={breadcrumbs} lang="en" />
+
       <header class="text-center flex flex-col items-center" style="gap: var(--space-3);">
         <h1 class="text-4xl font-bold text-[var(--color-text)]">Blog</h1>
         <p class="text-[var(--color-text-secondary)]">{description}</p>

@@ -24,47 +24,21 @@ const PAGES = [
   { path: '/', labelZh: '首页', labelEn: 'Home' },
 ];
 
-const POSTS_ZH = [
-  { slug: 'agent-architecture-patterns', title: 'Agent 架构：ReAct、Plan-and-Execute 与多 Agent 协作', date: '2026-07-07' },
-  { slug: 'ai-ui-new-era', title: 'AI 时代的新 UI：当下与近未来的界面应该长什么样', date: '2026-07-07' },
-  { slug: 'build-ai-chatbot-astro', title: '给静态博客加上 AI 助手：Pagefind + Gemini 纯前端方案', date: '2026-07-08' },
-  { slug: 'embedding-and-vector-db', title: 'Embedding 模型与向量数据库选型实战', date: '2026-07-07' },
-  { slug: 'function-calling-and-tools', title: 'Function Calling 与 Tool Use：从协议到工程实现', date: '2026-07-07' },
-  { slug: 'llm-cost-and-performance', title: 'LLM 成本与性能优化：Caching、Streaming 与模型路由', date: '2026-07-07' },
-  { slug: 'llm-evaluation', title: 'LLM 应用的评估体系：Metrics、LLM-as-Judge 与 A/B 测试', date: '2026-07-07' },
-  { slug: 'llm-fundamentals', title: '大模型入门：Transformer 与 LLM 是怎么工作的', date: '2026-07-03' },
-  { slug: 'llm-guardrails', title: 'LLM 应用的 Guardrails：Prompt Injection 与输出安全', date: '2026-07-07' },
-  { slug: 'llm-memory-systems', title: 'LLM 应用的 Memory 系统设计', date: '2026-07-07' },
-  { slug: 'llm-observability', title: 'LLM 可观测性：Tracing、Logging 与调试', date: '2026-07-07' },
-  { slug: 'llm-production-engineering', title: '从 Demo 到 Production：LLM 应用的工程化与团队协作', date: '2026-07-07' },
-  { slug: 'llm-selection-framework', title: '闭源 vs 开源 LLM：架构师选型决策框架', date: '2026-07-03' },
-  { slug: 'macos-git-branch', title: 'Git 分支管理完全指南：从入门到团队协作', date: '2018-11-12' },
-  { slug: 'oh-my-zsh', title: 'Oh My Zsh 终极配置指南：从入门到高效开发', date: '2018-12-22' },
-  { slug: 'rag-from-naive-to-production', title: 'RAG 检索增强生成：从基础 RAG 到生产级架构', date: '2026-07-07' },
-  { slug: 'starship-prompt', title: 'Starship 终端提示符安装与使用指南', date: '2026-07-07' },
-  { slug: 'tokens-context-and-prompts', title: 'Token、Context Window 与 Prompt Engineering 核心模式', date: '2026-07-03' },
-];
+/** 文章元信息 —— 由 BaseLayout 在构建时从 content collection 注入 */
+export interface PostMeta {
+  slug: string;
+  title: string;
+  date: string;
+  url: string;
+}
 
-const POSTS_EN = [
-  { slug: 'agent-architecture-patterns', title: 'Agent Architecture: ReAct, Plan-and-Execute & Multi-Agent', date: '2026-07-07' },
-  { slug: 'ai-ui-new-era', title: 'AI-Native UI: What Interfaces Should Look Like in the New Era', date: '2026-07-07' },
-  { slug: 'build-ai-chatbot-astro', title: 'Add an AI Assistant to Your Static Blog: Pagefind + Gemini', date: '2026-07-08' },
-  { slug: 'embedding-and-vector-db', title: 'Embedding Models & Vector Database Selection in Practice', date: '2026-07-07' },
-  { slug: 'function-calling-and-tools', title: 'Function Calling & Tool Use: From Protocol to Engineering', date: '2026-07-07' },
-  { slug: 'llm-cost-and-performance', title: 'LLM Cost & Performance Optimization', date: '2026-07-07' },
-  { slug: 'llm-evaluation', title: 'LLM Evaluation: Metrics, LLM-as-Judge & A/B Testing', date: '2026-07-07' },
-  { slug: 'llm-fundamentals', title: 'LLM Fundamentals: How Transformers & LLMs Actually Work', date: '2026-07-03' },
-  { slug: 'llm-guardrails', title: 'LLM Guardrails: Prompt Injection & Output Safety', date: '2026-07-07' },
-  { slug: 'llm-memory-systems', title: 'Memory System Design for LLM Applications', date: '2026-07-07' },
-  { slug: 'llm-observability', title: 'LLM Observability: Tracing, Logging & Debugging', date: '2026-07-07' },
-  { slug: 'llm-production-engineering', title: 'From Demo to Production: Engineering LLM Apps at Scale', date: '2026-07-07' },
-  { slug: 'llm-selection-framework', title: 'Closed vs Open-Source LLMs: An Architect\'s Decision Framework', date: '2026-07-03' },
-  { slug: 'macos-git-branch', title: 'The Complete Guide to Git Branching', date: '2018-11-12' },
-  { slug: 'oh-my-zsh', title: 'Oh My Zsh Ultimate Configuration Guide', date: '2018-12-22' },
-  { slug: 'rag-from-naive-to-production', title: 'RAG: From Naive RAG to Production-Grade Architecture', date: '2026-07-07' },
-  { slug: 'starship-prompt', title: 'Starship Terminal Prompt: Install and Usage Guide', date: '2026-07-07' },
-  { slug: 'tokens-context-and-prompts', title: 'Tokens, Context Window & Prompt Engineering Patterns', date: '2026-07-03' },
-];
+export interface PostCatalog {
+  zh: PostMeta[];
+  en: PostMeta[];
+}
+
+/** 构建时未注入时的兜底（仅空列表，避免机器人瞎编） */
+const EMPTY_CATALOG: PostCatalog = { zh: [], en: [] };
 
 const WELCOME_MSG = `👋 你好！我是站内助手，由 AI 驱动。
 
@@ -125,10 +99,14 @@ interface AiDecision {
   slugs?: string[];
 }
 
-async function askAiToDecide(userInput: string, lang: 'zh' | 'en'): Promise<AiDecision> {
-  const posts = lang === 'zh' ? POSTS_ZH : POSTS_EN;
+async function askAiToDecide(
+  userInput: string,
+  lang: 'zh' | 'en',
+  catalog: PostCatalog
+): Promise<AiDecision> {
+  const posts = catalog[lang] ?? [];
   const pageList = PAGES.map(p => `- ${p.path} → ${lang === 'zh' ? p.labelZh : p.labelEn}`).join('\n');
-  const postList = posts.map(p => `- [${p.date}] /blog/${p.slug} → ${p.title}`).join('\n');
+  const postList = posts.map(p => `- [${p.date}] ${p.url} → ${p.title}`).join('\n');
 
   const systemPrompt = lang === 'zh'
     ? `你是林健(紫牙)技术博客的 AI 助手。
@@ -239,7 +217,8 @@ Decision rules:
 
 function genId() { return Math.random().toString(36).slice(2, 10); }
 
-export default function ChatBot() {
+export default function ChatBot({ posts }: { posts?: PostCatalog }) {
+  const catalog = posts ?? EMPTY_CATALOG;
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>(() => loadHistory());
   const [input, setInput] = useState('');
@@ -378,8 +357,8 @@ export default function ChatBot() {
       return;
     }
 
-    const decision = await askAiToDecide(text, lang);
-    const posts = lang === 'zh' ? POSTS_ZH : POSTS_EN;
+    const decision = await askAiToDecide(text, lang, catalog);
+    const posts = catalog[lang] ?? [];
 
     switch (decision.action) {
       case 'navigate': {
@@ -395,13 +374,13 @@ export default function ChatBot() {
         let found = slugs
           .map(s => posts.find(p => p.slug === s))
           .filter((p): p is typeof posts[0] => !!p)
-          .map(p => ({ label: p.title, url: `/blog/${p.slug}` }));
+          .map(p => ({ label: p.title, url: p.url }));
 
         if (found.length === 0) {
           found = [...posts]
             .sort((a, b) => b.date.localeCompare(a.date))
             .slice(0, 5)
-            .map(p => ({ label: p.title, url: `/blog/${p.slug}` }));
+            .map(p => ({ label: p.title, url: p.url }));
         }
 
         addBotMsg(

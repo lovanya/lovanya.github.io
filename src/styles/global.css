@@ -20,6 +20,8 @@
   --color-accent-hover: #006d85;
   --color-accent-dim: rgba(0, 145, 174, 0.08);
   --color-accent-glow: rgba(0, 145, 174, 0.15);
+  /* RGB triplet of the accent — for rgba(var(--color-accent-rgb), <alpha>) usage */
+  --color-accent-rgb: 0, 145, 174;
   --color-neon: #00a86b;
   --color-neon-dim: rgba(0, 168, 107, 0.1);
   --color-border: #d8dde6;
@@ -41,6 +43,10 @@
   --cursor-accent-rgb: 0, 145, 174;
   --cursor-neon-rgb: 0, 168, 107;
   --cursor-center: #ffffff;
+  /* Minimum viewport width (px) for the custom cursor trail.
+     MUST stay in sync with the `@media (min-width: ...)` rules that hide the
+     native cursor — otherwise narrow screens lose the pointer entirely. */
+  --cursor-trail-min-width: 1024px;
 
   /* ═══════════════════════════════════════════════════
      Spacing Scale — 4px base, all layout spacing derives from here
@@ -76,6 +82,7 @@
   --color-accent-hover: #00ff88;
   --color-accent-dim: rgba(0, 229, 255, 0.08);
   --color-accent-glow: rgba(0, 229, 255, 0.15);
+  --color-accent-rgb: 0, 229, 255;
   --color-neon: #00ff88;
   --color-neon-dim: rgba(0, 255, 136, 0.1);
   --color-border: #1b2332;
@@ -113,11 +120,19 @@ body {
   overflow-x: hidden;
 }
 
-/* ─── Custom Cursor (desktop only) ─── */
-@media (min-width: 769px) {
-  body, a, button, input, textarea, select {
-    cursor: none !important;
-  }
+/* ─── Custom Cursor (desktop only) ───
+   The native cursor is hidden via the `.cursor-trail-active` class that
+   src/scripts/cursor.ts adds to <html> when — and only when — the trail canvas
+   is running. Driving it from JS (instead of a media query) guarantees the two
+   can never disagree, which would leave narrow screens with no visible pointer.
+   Threshold comes from `--cursor-trail-min-width` (read by cursor.ts). */
+.cursor-trail-active body,
+.cursor-trail-active a,
+.cursor-trail-active button,
+.cursor-trail-active input,
+.cursor-trail-active textarea,
+.cursor-trail-active select {
+  cursor: none !important;
 }
 
 /* ─── Links ─── */
@@ -197,9 +212,7 @@ a:hover {
   overflow: hidden;
 }
 
-@media (min-width: 769px) {
-  .btn { cursor: none !important; }
-}
+.cursor-trail-active .btn { cursor: none !important; }
 
 .btn::before {
   content: '';

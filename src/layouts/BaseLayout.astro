@@ -5,6 +5,8 @@ import ChatBot from '../components/ChatBot/ChatBot';
 import AIThreads from '../components/AI/AIThread.tsx';
 import SelectionToolbar from '../components/AI/SelectionToolbar.tsx';
 import { SITE_TITLE, SITE_DESCRIPTION, SITE_KEYWORDS, SITE_URL, AUTHOR } from '../consts';
+import { BUILD_VERSION, BUILD_SHA, BUILD_TIME } from '../lib/build-info';
+import { getCollection } from 'astro:content';
 
 interface Props {
   title: string;
@@ -56,6 +58,28 @@ const finalTitle = title.includes(siteShortTitle) || title.includes('林健') ||
 const imageUrl = image.startsWith('http') ? image : new URL(image, SITE_URL).toString();
 const keywords = SITE_KEYWORDS[lang] + (tags.length ? ',' + tags.join(',') : '');
 const authorName = author || `${AUTHOR.name}(${AUTHOR.alternateName})`;
+
+// ─── ChatBot 文章目录（构建时从 content collection 注入，避免手写列表过时）───
+const allPosts = await getCollection('blog');
+const toDate = (d: Date) => d.toISOString().slice(0, 10);
+const postCatalog = {
+  zh: allPosts
+    .filter(p => !p.id.startsWith('en/'))
+    .map(p => ({
+      slug: p.id,
+      title: p.data.title,
+      date: toDate(p.data.pubDate),
+      url: `/blog/${p.id}/`,
+    })),
+  en: allPosts
+    .filter(p => p.id.startsWith('en/'))
+    .map(p => ({
+      slug: p.id.replace(/^en\//, ''),
+      title: p.data.title,
+      date: toDate(p.data.pubDate),
+      url: `/en/blog/${p.id.replace(/^en\//, '')}/`,
+    })),
+};
 
 // Person 结构化数据 - 提升作者权威性
 const personJsonLd = {
@@ -135,6 +159,11 @@ const websiteJsonLd = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="generator" content={Astro.generator} />
+
+    <!-- Build version — 自增版本号，用于线上核对部署的是哪一次构建 -->
+    <meta name="build-version" content={BUILD_VERSION} />
+    <meta name="build-sha" content={BUILD_SHA} />
+    <meta name="build-time" content={BUILD_TIME} />
 
     <!-- Primary SEO -->
     <title>{finalTitle}</title>
@@ -367,7 +396,7 @@ const websiteJsonLd = {
         document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
       })();
     </script>
-    <ChatBot client:load />
+    <ChatBot client:load posts={postCatalog} />
 
     <!-- AI Workbench: 内嵌式 AI 线程（每个 AIAsk 按钮独立实例） + 全局选区工具条 -->
     <AIThreads client:only="react" />
@@ -539,6 +568,15 @@ const websiteJsonLd = {
       }
       .ai-response .md-body .ai-followup-btn:active {
         transform: translateY(1px);
+      }
+      /* 追问提示（思路提示：xxx）—— 跟随按钮的次要说明 */
+      .ai-response .md-body .ai-followup-hint {
+        display: inline-block;
+        margin-left: 0.4em;
+        font-size: 0.72em;
+        color: var(--color-text-secondary);
+        opacity: 0.75;
+        vertical-align: baseline;
       }
       /* ===== AI 内嵌线程样式 ===== */
       .ai-thread-host {
