@@ -9,6 +9,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  # Required by actions/download-pages-artifact (IndexNow sitemap lookup)
+  actions: read
 
 concurrency:
   group: "pages"
@@ -56,15 +58,23 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # IndexNow pings run AFTER the site is live, so search engines are told
-      # about URLs that actually exist. (npm run build's postbuild hook would
-      # fire before deployment.)
+  # IndexNow pings run as a separate job so a failure here can never block
+  # the actual deployment. The URL set is stable across builds, so pinging
+  # before the deploy finishes is harmless.
+  notify:
+    runs-on: ubuntu-latest
+    needs: build
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download artifact (for sitemap)
-        if: success()
+        continue-on-error: true
         uses: actions/download-pages-artifact@v3
         with:
           path: ./dist
 
       - name: Notify search engines (IndexNow)
-        if: success()
+        continue-on-error: true
         run: node scripts/ping-indexnow.mjs
