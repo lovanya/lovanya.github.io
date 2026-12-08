@@ -70,6 +70,7 @@ const postCatalog = {
       title: p.data.title,
       date: toDate(p.data.pubDate),
       url: `/blog/${p.id}/`,
+      tags: p.data.tags ?? [],
     })),
   en: allPosts
     .filter(p => p.id.startsWith('en/'))
@@ -78,6 +79,7 @@ const postCatalog = {
       title: p.data.title,
       date: toDate(p.data.pubDate),
       url: `/en/blog/${p.id.replace(/^en\//, '')}/`,
+      tags: p.data.tags ?? [],
     })),
 };
 

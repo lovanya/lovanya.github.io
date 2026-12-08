@@ -30,6 +30,7 @@ export interface PostMeta {
   title: string;
   date: string;
   url: string;
+  tags?: string[];
 }
 
 export interface PostCatalog {
@@ -93,10 +94,40 @@ function isZh(): boolean {
 }
 
 interface AiDecision {
-  action: 'navigate' | 'answer' | 'search';
+  action: 'navigate' | 'answer' | 'search' | 'overview';
   url?: string;
   answer?: string;
   slugs?: string[];
+}
+
+function normalizeSlug(s: string): string {
+  const cleaned = s.trim().replace(/[?#].*$/, '').replace(/\/+$/g, '');
+  const segs = cleaned.split('/').filter(Boolean);
+  const last = segs[segs.length - 1] || '';
+  return last.replace(/\.(md|mdx)$/i, '');
+}
+
+/**
+ * 把 AI 返回的 slug 列表解析成真实文章。
+ * 模型有时只给出标题前缀 / 不完整标识，所以按「精确 → 前缀 → 标题」逐级兜底，
+ * 而不是只做全等匹配（否则会误判为没找到，退化成“最新 5 篇”）。
+ */
+function resolvePosts(slugs: string[], posts: PostMeta[]): PostMeta[] {
+  const out: PostMeta[] = [];
+  for (const raw of slugs) {
+    if (!raw || typeof raw !== 'string') continue;
+    const s = normalizeSlug(raw);
+    if (!s) continue;
+    const hit =
+      posts.find(p => normalizeSlug(p.slug) === s) ??
+      posts.find(p => {
+        const ps = normalizeSlug(p.slug);
+        return ps.startsWith(s) || s.startsWith(ps);
+      }) ??
+      posts.find(p => p.title.includes(raw) || raw.includes(p.title));
+    if (hit && !out.some(p => p.slug === hit.slug)) out.push(hit);
+  }
+  return out;
 }
 
 async function askAiToDecide(
@@ -106,45 +137,55 @@ async function askAiToDecide(
 ): Promise<AiDecision> {
   const posts = catalog[lang] ?? [];
   const pageList = PAGES.map(p => `- ${p.path} → ${lang === 'zh' ? p.labelZh : p.labelEn}`).join('\n');
-  const postList = posts.map(p => `- [${p.date}] ${p.url} → ${p.title}`).join('\n');
+  const postList = posts
+    .map(p => `- [${p.date}] ${p.url} → ${p.title}${p.tags?.length ? ` | 标签: ${p.tags.join('、')}` : ''}`)
+    .join('\n');
 
   const systemPrompt = lang === 'zh'
-    ? `你是林健(紫牙)技术博客的 AI 助手。
+    ? `你是林健(紫牙)技术博客的 AI 助手。你的首要任务是先理解用户意图，再组织回答，而不是按关键词做字面检索。
 
 【页面】
 ${pageList}
 
-【博客文章】（格式：[发布日期] /url → 标题）
+【博客文章】（格式：[发布日期] /url → 标题 | 标签）
 ${postList}
 
-根据用户输入，返回 JSON（只返回 JSON，不要其他内容）：
+根据用户输入，只返回 JSON（不要任何额外文字）：
 - 跳转页面：{"action":"navigate","url":"页面路径"}
-- 搜索文章：{"action":"search","slugs":["slug1","slug2","slug3"]}（最多 5 个最相关的；如果是找"最新"的文章，按日期倒序挑）
+- 文章总览：{"action":"overview","answer":"用自然语言对全部文章做概括的介绍"}
+- 搜索文章：{"action":"search","slugs":["完整标识1","完整标识2"]}（最多 5 个最相关的）
 - 回答问题：{"action":"answer","answer":"你的回答"}
 
-判断规则：
-- 用户想看某类文章 → search，从列表挑最相关的 slug
-- 用户想看"最新"文章 → search，按日期倒序挑最近的
-- 用户想去某个页面 → navigate
-- 闲聊或技术问题 → answer`
-    : `You are the AI assistant for Jian Lin (Ziya)'s tech blog.
+判断规则（按优先级）：
+1. 用户想了解"博客都有什么/都有哪些文章/介绍一下文章/都写了啥"等宽泛问题 → overview。answer 必须是一段有条理的中文介绍：先用一句话概括博客整体主题，再按专题分组（如 AI 工程、前端架构、工程化工具等），每组用「•」列出 2-4 篇代表作并一句话说明讲什么，最后用一句总结收尾。不要只堆标题，要有串联和观点。
+2. 用户想找某一类或某个主题的文章（如"性能优化相关文章"）→ search，从列表挑最相关的完整标识。
+3. 用户想看"最新"文章 → search，按日期倒序挑最近的。
+4. 用户想去某个页面 → navigate。
+5. 闲聊或技术问题 → answer，正常作答。
+
+注意：slugs 必须填写列表中 /url 里 /blog/ 之后的完整标识，不要只写标题或前几个字；overview 的 answer 用纯文本（可用「•」和换行），不要使用 Markdown 的 ** 或 #。`
+    : `You are the AI assistant for Jian Lin (Ziya)'s tech blog. First understand the user's intent, then compose the response — do not just do literal keyword retrieval.
 
 【Pages】
 ${pageList}
 
-【Blog Posts】(format: [pubDate] /url → title)
+【Blog Posts】(format: [pubDate] /url → title | tags)
 ${postList}
 
-Based on user input, return JSON only (no other text):
+Return JSON only (no other text):
 - Navigate: {"action":"navigate","url":"page path"}
-- Search articles: {"action":"search","slugs":["slug1","slug2","slug3"]} (max 5 most relevant; for "latest" queries, sort by date desc)
+- Overview: {"action":"overview","answer":"a natural-language introduction of all posts"}
+- Search articles: {"action":"search","slugs":["full-id-1","full-id-2"]} (max 5 most relevant)
 - Answer: {"action":"answer","answer":"your answer"}
 
-Decision rules:
-- User wants articles about a topic → search, pick most relevant slugs
-- User wants "latest" articles → search, sort by date desc
-- User wants to go to a page → navigate
-- Chat or tech question → answer`;
+Decision rules (in priority order):
+1. Broad questions like "what's on this blog / what articles do you have / introduce the posts" → overview. The answer must be a well-organized English introduction: one sentence on the blog's overall theme, then group posts by topic (AI engineering, frontend architecture, tooling, etc.), listing 2-4 representative posts per group with a one-line note on each, and close with a summary sentence. Do not just dump titles — connect them and offer a point of view.
+2. Looking for a specific topic (e.g. "performance optimization articles") → search, pick the most relevant full ids.
+3. User wants the "latest" posts → search, sort by date desc.
+4. User wants to go to a page → navigate.
+5. Chat or tech question → answer normally.
+
+Note: slugs must be the full id after /blog/ in the /url listed below — do not use titles or just the first few characters; write the overview answer in plain text (you may use "•" and line breaks), no Markdown ** or #.`;
 
   const prompt = `${systemPrompt}\n\nUser: ${userInput}`;
 
@@ -369,24 +410,28 @@ export default function ChatBot({ posts }: { posts?: PostCatalog }) {
         setTimeout(() => { window.location.href = url; }, 600);
         break;
       }
+      case 'overview': {
+        const browseUrl = lang === 'zh' ? '/blog' : '/en/blog';
+        const overviewText = decision.answer || (lang === 'zh' ? '这个博客主要分享前端架构与 AI 工程实践。' : 'This blog focuses on frontend architecture and AI engineering.');
+        addBotMsg(overviewText, [
+          { label: lang === 'zh' ? '浏览全部文章' : 'Browse all posts', url: browseUrl },
+        ]);
+        break;
+      }
       case 'search': {
         const slugs = decision.slugs || [];
-        let found = slugs
-          .map(s => posts.find(p => p.slug === s))
-          .filter((p): p is typeof posts[0] => !!p)
-          .map(p => ({ label: p.title, url: p.url }));
+        let found = resolvePosts(slugs, posts).map(p => ({ label: p.title, url: p.url }));
+        let intro = lang === 'zh' ? `🔍 为你找到 ${found.length} 篇相关文章：` : `🔍 Found ${found.length} relevant articles:`;
 
         if (found.length === 0) {
           found = [...posts]
             .sort((a, b) => b.date.localeCompare(a.date))
             .slice(0, 5)
             .map(p => ({ label: p.title, url: p.url }));
+          intro = lang === 'zh' ? `没有找到完全匹配的文章，这里是最近的 ${found.length} 篇：` : `No exact match — here are the latest ${found.length} posts:`;
         }
 
-        addBotMsg(
-          lang === 'zh' ? `🔍 为你找到 ${found.length} 篇相关文章：` : `🔍 Found ${found.length} relevant articles:`,
-          found,
-        );
+        addBotMsg(intro, found);
         break;
       }
       case 'answer':
@@ -402,9 +447,9 @@ export default function ChatBot({ posts }: { posts?: PostCatalog }) {
             const byDate = [...posts]
               .sort((a, b) => b.date.localeCompare(a.date))
               .slice(0, 5)
-              .map(p => ({ label: p.title, url: `/blog/${p.slug}` }));
+              .map(p => ({ label: p.title, url: p.url }));
             addBotMsg(
-              lang === 'zh' ? `🔍 为你找到 ${byDate.length} 篇相关文章：` : `🔍 Found ${byDate.length} relevant articles:`,
+              lang === 'zh' ? `🔍 这里是最近的 ${byDate.length} 篇文章：` : `🔍 Here are the latest ${byDate.length} posts:`,
               byDate,
             );
           };
